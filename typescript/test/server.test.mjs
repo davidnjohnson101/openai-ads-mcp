@@ -38,6 +38,7 @@ const expectedArgMap = new Map(Object.entries({
   create_campaign: ["name", "budget_usd", "status", "description", "start_time", "end_time", "mode", "bidding_type", "conversion_event_setting_ids", "locations", "confirm_budget", "idempotency_key"],
   draft_context_hints: ["product", "audience", "intent", "keywords"],
   get_account: [],
+  list_accounts: ["verify"],
   get_ad: ["ad_id"],
   get_ad_group: ["ad_group_id"],
   get_audience: ["audience_id"],
@@ -89,6 +90,7 @@ const expectedDestructiveTools = new Set([
 ]);
 
 const expectedOpenWorldTools = new Set([
+  "list_accounts",
   "get_account",
   "list_campaigns",
   "get_campaign",
@@ -267,7 +269,7 @@ afterEach(() => {
 
 test("tool names match the shared manifest and Python arg names", () => {
   assert.deepEqual(allToolDefinitions.map((definition) => definition.name), expectedNames);
-  assert.equal(allToolDefinitions.length, 27);
+  assert.equal(allToolDefinitions.length, 28);
   const actualArgMap = new Map(allToolDefinitions.map((definition) => [definition.name, definition.argNames]));
   assert.deepEqual([...actualArgMap.entries()].sort(), [...expectedArgMap.entries()].sort());
   assert.deepEqual(registeredToolMetadata().map((item) => item.name), expectedNames);

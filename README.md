@@ -1,3 +1,5 @@
+> **Agency fork:** this copy adds multi-account support (one connector, many OpenAI Ads accounts, an `account` argument on every tool) and a Cloud Run deploy for claude.ai custom connectors. See [AGENCY_SETUP.md](AGENCY_SETUP.md).
+
 # openai-ads-mcp
 
 Trakkr tracks the full AI-visibility funnel, organic and paid. This is the open-source paid-side companion.

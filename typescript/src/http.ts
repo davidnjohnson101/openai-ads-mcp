@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -99,7 +99,10 @@ export async function startHttpServer(options: HttpServerOptions = {}): Promise<
         return;
       }
 
-      if (path !== mcpPath) {
+      // The MCP endpoint is served at mcpPath, and also at mcpPath/<OPENAI_ADS_MCP_HTTP_TOKEN> for
+      // clients (like claude.ai custom connectors) that cannot send an Authorization header.
+      const pathToken = path.startsWith(`${mcpPath}/`) ? safeDecode(path.slice(mcpPath.length + 1)) : "";
+      if (path !== mcpPath && !pathToken) {
         writeJson(res, 404, { error: "not_found" });
         return;
       }
@@ -128,7 +131,7 @@ export async function startHttpServer(options: HttpServerOptions = {}): Promise<
         return;
       }
 
-      const auth = requestAuth(req);
+      const auth = requestAuth(req, pathToken);
       if (!auth.ok) {
         writeJson(res, auth.status, { error: auth.code });
         return;
@@ -355,11 +358,29 @@ async function sweepExpiredSessions(sessions: Map<string, McpSession>): Promise<
   await Promise.all(expired.map((session) => closeMcpSession(session, sessions)));
 }
 
-function requestAuth(req: IncomingMessage):
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function tokensMatch(given: string, expected: string): boolean {
+  if (!given) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+function requestAuth(req: IncomingMessage, pathToken = ""):
   | { ok: true; info: AuthInfo; openaiAdsApiKey?: string }
   | { ok: false; status: number; code: string } {
   const requiredToken = (process.env.OPENAI_ADS_MCP_HTTP_TOKEN ?? "").trim();
-  if (requiredToken && bearerToken(req.headers.authorization) !== requiredToken) {
+  if (pathToken && !requiredToken) {
+    return { ok: false, status: 404, code: "not_found" };
+  }
+  if (requiredToken && !tokensMatch(bearerToken(req.headers.authorization), requiredToken) && !tokensMatch(pathToken, requiredToken)) {
     return { ok: false, status: 401, code: "unauthorized" };
   }
 
