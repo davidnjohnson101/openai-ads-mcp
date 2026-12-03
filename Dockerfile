@@ -13,7 +13,6 @@ FROM node:22-slim AS runtime
 
 ENV NODE_ENV=production
 ENV OPENAI_ADS_MCP_TRANSPORT=http
-ENV OPENAI_ADS_MCP_HOSTED_PUBLIC=1
 WORKDIR /app
 
 COPY typescript/package*.json ./

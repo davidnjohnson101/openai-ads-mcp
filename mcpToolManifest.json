@@ -1,5 +1,6 @@
 {
   "tools": [
+    { "name": "list_accounts", "group": "Account" },
     { "name": "get_account", "group": "Account" },
     { "name": "list_campaigns", "group": "Campaigns" },
     { "name": "get_campaign", "group": "Campaigns" },

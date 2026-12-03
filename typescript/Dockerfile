@@ -15,7 +15,6 @@ FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV OPENAI_ADS_MCP_TRANSPORT=http
-ENV OPENAI_ADS_MCP_HOSTED_PUBLIC=1
 
 COPY --from=build /app/package.json /app/package-lock.json ./
 COPY --from=build /app/node_modules ./node_modules

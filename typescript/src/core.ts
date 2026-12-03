@@ -3,15 +3,20 @@ import { createHash } from "node:crypto";
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import type { ZodRawShape } from "zod";
+import { z, type ZodRawShape } from "zod";
 
+import { multiAccountEnabled, resolveAccount } from "./accounts.js";
 import { API_BASE_URL, OpenAIAdsAPIError, OpenAIAdsClient, type JsonRecord } from "./client.js";
 import { emitToolTelemetry, isHttpBaseUrlOverrideAllowed, type HostedRequestContext } from "./hosted.js";
 
 export type { JsonRecord } from "./client.js";
 
 export const INSTRUCTIONS =
-  "Typed MCP tools for OpenAI's Advertiser API. Use get_account first to " +
+  "Typed MCP tools for OpenAI's Advertiser API, set up for multiple ad accounts. " +
+  "Each OpenAI Ads API key belongs to one ad account. When more than one account is configured, " +
+  "call list_accounts first and pass the matching alias as the account argument on EVERY other tool call; " +
+  "never assume which client an unqualified request is about, and never reuse an id from one account in another. " +
+  "Use get_account to " +
   "confirm the API key works, then read insights before changing spend. " +
   "The safest workflow is: check the account, inspect campaigns and " +
   "insights, build new campaigns paused, review the created campaign, ad " +
@@ -21,7 +26,7 @@ export const INSTRUCTIONS =
   "  2. Budget-setting tools enforce OPENAI_ADS_BUDGET_CEILING_USD, default 100 USD, unless confirm_budget=True.\n" +
   "  3. Set OPENAI_ADS_MCP_READONLY=1 for first connection. In readonly mode write actions are hidden, while conversion read actions remain available.\n" +
   "  4. Conversion event ingestion never logs user data. Validate batches before sending them.\n" +
-  "Paid presence is half the picture. Track how your brand shows up organically across ChatGPT, Perplexity, Gemini and Claude at trakkr.ai.";
+  "  5. Before any write, state which account (alias and name) it will change.";
 
 const COMPACT_SEPARATORS = { dropNulls: true };
 export const RESPONSE_CHAR_BUDGET = 60_000;
@@ -52,7 +57,23 @@ export interface AdsToolDefinition {
   openWorld?: boolean;
   idempotent?: boolean;
   readonlyActions?: readonly string[];
+  /** Tools that manage accounts themselves (list_accounts) do not take an account argument. */
+  noAccountArg?: boolean;
   handler: ToolHandler;
+}
+
+export const ACCOUNT_ARG_DESCRIPTION =
+  "Which configured ad account to use: its alias from list_accounts (a label, ad account name or id also works). " +
+  "Required when more than one account is configured.";
+
+export function toolInputSchema(definition: AdsToolDefinition): ZodRawShape {
+  if (definition.noAccountArg || !multiAccountEnabled()) {
+    return definition.inputSchema;
+  }
+  return {
+    account: z.string().optional().describe(ACCOUNT_ARG_DESCRIPTION),
+    ...definition.inputSchema,
+  };
 }
 
 let clientFactory: () => AdsClientLike = () => OpenAIAdsClient.fromEnv();
@@ -124,11 +145,21 @@ export function registerAdsTool(server: McpServer, definition: AdsToolDefinition
     definition.name,
     {
       description: definition.description,
-      inputSchema: definition.inputSchema,
+      inputSchema: toolInputSchema(definition),
       annotations,
     },
-    async (args, extra: ToolExtra): Promise<CallToolResult> => {
-      const auth = requestAuthFromExtra(extra);
+    async (rawArgs, extra: ToolExtra): Promise<CallToolResult> => {
+      const { account: requestedAccount, ...args } = (rawArgs ?? {}) as ToolArgs;
+      let auth = requestAuthFromExtra(extra);
+      if (!definition.noAccountArg) {
+        const resolved = resolveAccount(requestedAccount, { hasRequestKey: !!auth?.openaiAdsApiKey });
+        if (!resolved.ok) {
+          return textResult(badRequest(resolved.message), true);
+        }
+        if (resolved.account) {
+          auth = { ...(auth ?? {}), openaiAdsApiKey: resolved.account.apiKey };
+        }
+      }
       const started = Date.now();
       try {
         const text = await runWithRequestAuth(auth, () => definition.handler(args as ToolArgs));
