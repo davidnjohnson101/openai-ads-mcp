@@ -181,16 +181,19 @@ async function readLimitedText(response: Response): Promise<string> {
   }
 }
 
-function buildUrl(baseUrl: string, path: string, params?: JsonRecord): string {
+export function buildUrl(baseUrl: string, path: string, params?: JsonRecord): string {
   const url = new URL(path.replace(/^\/+/, ""), `${baseUrl}/`);
   for (const [key, value] of Object.entries(params ?? {})) {
     if (value === undefined || value === null) {
       continue;
     }
     if (Array.isArray(value)) {
+      // The Ads API reads list query params in bracket form (fields[]=a&fields[]=b).
+      // A bare repeated key is read as a single string and rejected.
+      const arrayKey = key.endsWith("[]") ? key : `${key}[]`;
       for (const item of value) {
         if (item !== undefined && item !== null) {
-          url.searchParams.append(key, String(item));
+          url.searchParams.append(arrayKey, String(item));
         }
       }
     } else {
