@@ -358,7 +358,7 @@ def _coerce_mapping(value: Any, name: str) -> tuple[dict[str, Any] | None, str |
     return value, None
 
 
-def _coerce_list(value: Any, name: str) -> tuple[list[Any] | None, str | None]:
+def _coerce_list(value: Any, name: str, separator: str = ",") -> tuple[list[Any] | None, str | None]:
     if value is None:
         return None, None
     if isinstance(value, str):
@@ -371,14 +371,14 @@ def _coerce_list(value: Any, name: str) -> tuple[list[Any] | None, str | None]:
                 return None, err
             value = parsed
         else:
-            return [part.strip() for part in stripped.split(",") if part.strip()], None
+            return [part.strip() for part in stripped.split(separator) if part.strip()], None
     if not isinstance(value, list):
         return None, _bad_request(f"{name} must be a list or a comma-separated string.")
     return value, None
 
 
-def _coerce_string_list(value: Any, name: str) -> tuple[list[str] | None, str | None]:
-    items, err = _coerce_list(value, name)
+def _coerce_string_list(value: Any, name: str, separator: str = ",") -> tuple[list[str] | None, str | None]:
+    items, err = _coerce_list(value, name, separator)
     if err or items is None:
         return None, err
     out: list[str] = []
@@ -419,13 +419,13 @@ def _usd_to_micros(value: float) -> int:
     return int(round(float(value) * 1_000_000))
 
 
-def _budget_guard(budget_usd: float, confirm_budget: bool) -> str | None:
+def _budget_guard(budget_usd: float, confirm_budget: bool, name: str = "budget_usd") -> str | None:
     if budget_usd < 1:
-        return _bad_request("budget_usd must be at least 1.00 USD.")
+        return _bad_request(f"{name} must be at least 1.00 USD.")
     ceiling = _budget_ceiling_usd()
     if budget_usd > ceiling and not confirm_budget:
         return _bad_request(
-            f"budget_usd is {budget_usd:g}, above the configured ceiling of {ceiling:g} USD. "
+            f"{name} is {budget_usd:g}, above the configured ceiling of {ceiling:g} USD. "
             "Pass confirm_budget=True to confirm this spend limit."
         )
     return None

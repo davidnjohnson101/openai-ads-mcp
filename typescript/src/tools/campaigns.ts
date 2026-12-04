@@ -47,6 +47,8 @@ export function locationsPayload(locations: unknown): [JsonRecord | null, string
 export function buildCampaignBody(input: {
   name?: unknown;
   budget_usd?: unknown;
+  daily_budget_usd?: unknown;
+  clear_end_time?: unknown;
   status?: string;
   description?: unknown;
   start_time?: unknown;
@@ -77,13 +79,23 @@ export function buildCampaignBody(input: {
     }
     body.status = status;
   }
-  if (input.budget_usd !== undefined && input.budget_usd !== null) {
+  const hasLifetimeBudget = input.budget_usd !== undefined && input.budget_usd !== null;
+  const hasDailyBudget = input.daily_budget_usd !== undefined && input.daily_budget_usd !== null;
+  if (hasLifetimeBudget && hasDailyBudget) {
+    return [null, badRequest("Pass either budget_usd (lifetime) or daily_budget_usd (per day), not both.")];
+  }
+  if (hasLifetimeBudget) {
     const budgetUsd = Number(input.budget_usd);
     const error = budgetGuard(budgetUsd, input.confirm_budget === true);
     if (error) return [null, error];
     body.budget = { lifetime_spend_limit_micros: usdToMicros(budgetUsd) };
+  } else if (hasDailyBudget) {
+    const dailyUsd = Number(input.daily_budget_usd);
+    const error = budgetGuard(dailyUsd, input.confirm_budget === true, "daily_budget_usd");
+    if (error) return [null, error];
+    body.budget = { daily_spend_limit_micros: usdToMicros(dailyUsd) };
   } else if (create) {
-    return [null, badRequest("budget_usd is required.")];
+    return [null, badRequest("budget_usd (lifetime) or daily_budget_usd (per day) is required.")];
   }
   if (input.description !== undefined) body.description = input.description;
   const startError = validateUnixTime("start_time", input.start_time);
@@ -92,7 +104,12 @@ export function buildCampaignBody(input: {
   if (endError) return [null, endError];
   if (input.start_time !== undefined && input.start_time !== null) body.start_time = Number(input.start_time);
   if (input.end_time !== undefined && input.end_time !== null) body.end_time = Number(input.end_time);
-  if (body.start_time !== undefined && body.end_time !== undefined && Number(body.end_time) <= Number(body.start_time)) {
+  if (input.clear_end_time === true) {
+    if (create) return [null, badRequest("clear_end_time only applies to update_campaign.")];
+    if (body.end_time !== undefined) return [null, badRequest("Pass end_time or clear_end_time, not both.")];
+    body.end_time = null;
+  }
+  if (body.start_time !== undefined && body.end_time !== undefined && body.end_time !== null && Number(body.end_time) <= Number(body.start_time)) {
     return [null, badRequest("end_time must be after start_time.")];
   }
   if (input.mode !== undefined && input.mode !== null) {
@@ -231,10 +248,11 @@ export const campaignTools: AdsToolDefinition[] = [
   },
   {
     name: "create_campaign",
-    description: "Create an OpenAI Ads campaign, safely paused by default, with a guarded lifetime budget.",
+    description: "Create an OpenAI Ads campaign, safely paused by default, with a guarded lifetime budget (budget_usd) or daily budget (daily_budget_usd).",
     inputSchema: {
       name: z.string(),
-      budget_usd: z.number(),
+      budget_usd: z.number().optional().describe("Lifetime spend limit in USD. Use this or daily_budget_usd."),
+      daily_budget_usd: z.number().optional().describe("Daily spend limit in USD. Use this or budget_usd."),
       status: campaignStatusSchema,
       description: z.string().optional(),
       start_time: z.number().int().optional(),
@@ -246,7 +264,7 @@ export const campaignTools: AdsToolDefinition[] = [
       confirm_budget: z.boolean().default(false),
       idempotency_key: z.string().optional(),
     },
-    argNames: ["name", "budget_usd", "status", "description", "start_time", "end_time", "mode", "bidding_type", "conversion_event_setting_ids", "locations", "confirm_budget", "idempotency_key"],
+    argNames: ["name", "budget_usd", "daily_budget_usd", "status", "description", "start_time", "end_time", "mode", "bidding_type", "conversion_event_setting_ids", "locations", "confirm_budget", "idempotency_key"],
     writes: true,
     destructive: true,
     openWorld: true,
@@ -254,20 +272,22 @@ export const campaignTools: AdsToolDefinition[] = [
   },
   {
     name: "update_campaign",
-    description: "Update campaign fields. Budget changes use the same ceiling guard as create_campaign.",
+    description: "Update campaign fields. budget_usd sets a lifetime spend limit and daily_budget_usd a daily one; both use the same ceiling guard as create_campaign. clear_end_time=true removes the end date so the campaign runs until paused.",
     inputSchema: {
       campaign_id: z.string(),
       name: z.string().optional(),
-      budget_usd: z.number().optional(),
+      budget_usd: z.number().optional().describe("Lifetime spend limit in USD."),
+      daily_budget_usd: z.number().optional().describe("Daily spend limit in USD."),
       status: updateCampaignStatusSchema,
       description: z.string().optional(),
       start_time: z.number().int().optional(),
       end_time: z.number().int().optional(),
+      clear_end_time: z.boolean().optional().describe("Remove the campaign's end date."),
       conversion_event_setting_ids: z.any().optional(),
       locations: z.any().optional(),
       confirm_budget: z.boolean().default(false),
     },
-    argNames: ["campaign_id", "name", "budget_usd", "status", "description", "start_time", "end_time", "conversion_event_setting_ids", "locations", "confirm_budget"],
+    argNames: ["campaign_id", "name", "budget_usd", "daily_budget_usd", "status", "description", "start_time", "end_time", "clear_end_time", "conversion_event_setting_ids", "locations", "confirm_budget"],
     writes: true,
     destructive: true,
     openWorld: true,

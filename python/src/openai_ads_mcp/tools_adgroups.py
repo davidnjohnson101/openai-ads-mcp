@@ -114,7 +114,7 @@ def _build_ad_group_body(
     elif create:
         return None, _bad_request("billing_event and max_bid_usd are required.")
     if context_hints is not None:
-        hints, hints_err = _coerce_string_list(context_hints, "context_hints")
+        hints, hints_err = _coerce_string_list(context_hints, "context_hints", "\n")  # hints are sentences: never split on commas
         if hints_err:
             return None, hints_err
         body["context_hints"] = hints

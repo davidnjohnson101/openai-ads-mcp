@@ -35,7 +35,7 @@ const expectedArgMap = new Map(Object.entries({
   bulk_ab_test_hints: ["ad_group_id", "variants", "idempotency_key"],
   create_ad: ["ad_group_id", "name", "creative_type", "title", "body", "target_url", "file_id", "price", "status", "idempotency_key"],
   create_ad_group: ["campaign_id", "name", "billing_event", "max_bid_usd", "status", "context_hints", "product_set", "idempotency_key"],
-  create_campaign: ["name", "budget_usd", "status", "description", "start_time", "end_time", "mode", "bidding_type", "conversion_event_setting_ids", "locations", "confirm_budget", "idempotency_key"],
+  create_campaign: ["name", "budget_usd", "daily_budget_usd", "status", "description", "start_time", "end_time", "mode", "bidding_type", "conversion_event_setting_ids", "locations", "confirm_budget", "idempotency_key"],
   draft_context_hints: ["product", "audience", "intent", "keywords"],
   get_account: [],
   list_accounts: ["verify"],
@@ -57,7 +57,7 @@ const expectedArgMap = new Map(Object.entries({
   set_campaign_state: ["campaign_id", "state"],
   update_ad: ["ad_id", "name", "creative_type", "title", "body", "target_url", "file_id", "price", "status"],
   update_ad_group: ["ad_group_id", "name", "billing_event", "max_bid_usd", "status", "context_hints", "product_set"],
-  update_campaign: ["campaign_id", "name", "budget_usd", "status", "description", "start_time", "end_time", "conversion_event_setting_ids", "locations", "confirm_budget"],
+  update_campaign: ["campaign_id", "name", "budget_usd", "daily_budget_usd", "status", "description", "start_time", "end_time", "clear_end_time", "conversion_event_setting_ids", "locations", "confirm_budget"],
   upload_creative: ["image_url", "file_path"],
 }));
 
