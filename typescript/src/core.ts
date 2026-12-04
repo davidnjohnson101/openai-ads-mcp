@@ -478,7 +478,7 @@ export function coerceMapping(value: unknown, name: string): [JsonRecord | null,
   return [parsed, null];
 }
 
-export function coerceList(value: unknown, name: string): [unknown[] | null, string | null] {
+export function coerceList(value: unknown, name: string, separator: "," | "\n" = ","): [unknown[] | null, string | null] {
   if (value === undefined || value === null) {
     return [null, null];
   }
@@ -494,7 +494,7 @@ export function coerceList(value: unknown, name: string): [unknown[] | null, str
       }
       value = parsed;
     } else {
-      return [stripped.split(",").map((part) => part.trim()).filter(Boolean), null];
+      return [stripped.split(separator).map((part) => part.trim()).filter(Boolean), null];
     }
   }
   if (!Array.isArray(value)) {
@@ -503,8 +503,8 @@ export function coerceList(value: unknown, name: string): [unknown[] | null, str
   return [value, null];
 }
 
-export function coerceStringList(value: unknown, name: string): [string[] | null, string | null] {
-  const [items, error] = coerceList(value, name);
+export function coerceStringList(value: unknown, name: string, separator: "," | "\n" = ","): [string[] | null, string | null] {
+  const [items, error] = coerceList(value, name, separator);
   if (error || items === null) {
     return [null, error];
   }
@@ -553,14 +553,14 @@ export function usdToMicros(value: number): number {
   return Math.round(value * 1_000_000);
 }
 
-export function budgetGuard(budgetUsd: number, confirmBudget: boolean): string | null {
-  if (budgetUsd < 1) {
-    return badRequest("budget_usd must be at least 1.00 USD.");
+export function budgetGuard(budgetUsd: number, confirmBudget: boolean, name = "budget_usd"): string | null {
+  if (!Number.isFinite(budgetUsd) || budgetUsd < 1) {
+    return badRequest(`${name} must be at least 1.00 USD.`);
   }
   const ceiling = budgetCeilingUsd();
   if (budgetUsd > ceiling && !confirmBudget) {
     return badRequest(
-      `budget_usd is ${formatNumber(budgetUsd)}, above the configured ceiling of ${formatNumber(ceiling)} USD. ` +
+      `${name} is ${formatNumber(budgetUsd)}, above the configured ceiling of ${formatNumber(ceiling)} USD. ` +
         "Pass confirm_budget=True to confirm this spend limit.",
     );
   }

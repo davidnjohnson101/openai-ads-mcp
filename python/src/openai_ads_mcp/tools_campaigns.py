@@ -32,10 +32,12 @@ def _build_campaign_body(
     *,
     name: str | None = None,
     budget_usd: float | None = None,
+    daily_budget_usd: float | None = None,
     status: str | None = None,
     description: str | None = None,
     start_time: int | None = None,
     end_time: int | None = None,
+    clear_end_time: bool = False,
     mode: str | None = None,
     bidding_type: str | None = None,
     conversion_event_setting_ids: Any = None,
@@ -62,12 +64,18 @@ def _build_campaign_body(
     elif create:
         body["status"] = "paused"
 
+    if budget_usd is not None and daily_budget_usd is not None:
+        return None, _bad_request("Pass either budget_usd (lifetime) or daily_budget_usd (per day), not both.")
     if budget_usd is not None:
         if budget_err := _budget_guard(float(budget_usd), confirm_budget):
             return None, budget_err
         body["budget"] = {"lifetime_spend_limit_micros": _usd_to_micros(float(budget_usd))}
+    elif daily_budget_usd is not None:
+        if budget_err := _budget_guard(float(daily_budget_usd), confirm_budget, "daily_budget_usd"):
+            return None, budget_err
+        body["budget"] = {"daily_spend_limit_micros": _usd_to_micros(float(daily_budget_usd))}
     elif create:
-        return None, _bad_request("budget_usd is required.")
+        return None, _bad_request("budget_usd (lifetime) or daily_budget_usd (per day) is required.")
 
     if description is not None:
         body["description"] = description
@@ -79,6 +87,12 @@ def _build_campaign_body(
         body["start_time"] = start_time
     if end_time is not None:
         body["end_time"] = end_time
+    if clear_end_time:
+        if create:
+            return None, _bad_request("clear_end_time only applies to update_campaign.")
+        if end_time is not None:
+            return None, _bad_request("Pass end_time or clear_end_time, not both.")
+        body["end_time"] = None
     if start_time is not None and end_time is not None and end_time <= start_time:
         return None, _bad_request("end_time must be after start_time.")
     if mode is not None:
@@ -164,7 +178,8 @@ async def get_campaign(campaign_id: str) -> str:
 @ads_tool(writes=True, destructive=True, open_world=True)
 async def create_campaign(
     name: str,
-    budget_usd: float,
+    budget_usd: float | None = None,
+    daily_budget_usd: float | None = None,
     status: Literal["paused"] = "paused",
     description: str | None = None,
     start_time: int | None = None,
@@ -180,7 +195,8 @@ async def create_campaign(
 
     Args:
         name: Campaign name, 3-1000 characters.
-        budget_usd: Lifetime spend limit in USD. Minimum 1.00.
+        budget_usd: Lifetime spend limit in USD. Minimum 1.00. Use this or daily_budget_usd.
+        daily_budget_usd: Daily spend limit in USD. Minimum 1.00. Use this or budget_usd.
         status: Must be paused. To go live, call set_campaign_state after review.
         description: Optional internal campaign description.
         start_time: Optional Unix timestamp, 2000-01-01 to 2100-01-01.
@@ -194,6 +210,7 @@ async def create_campaign(
     body, body_err = _build_campaign_body(
         name=name,
         budget_usd=budget_usd,
+        daily_budget_usd=daily_budget_usd,
         status=status,
         description=description,
         start_time=start_time,
@@ -227,17 +244,21 @@ async def update_campaign(
     campaign_id: str,
     name: str | None = None,
     budget_usd: float | None = None,
+    daily_budget_usd: float | None = None,
     status: Literal["paused", "archived"] | None = None,
     description: str | None = None,
     start_time: int | None = None,
     end_time: int | None = None,
+    clear_end_time: bool = False,
     conversion_event_setting_ids: Any = None,
     locations: Any = None,
     confirm_budget: bool = False,
 ) -> str:
     """Update campaign fields.
 
-    Budget changes are guarded by OPENAI_ADS_BUDGET_CEILING_USD. If you set
+    budget_usd sets a lifetime spend limit and daily_budget_usd a daily one;
+    both are guarded by OPENAI_ADS_BUDGET_CEILING_USD. clear_end_time=True
+    removes the end date so the campaign runs until paused. If you set
     status to active here, this can start real spend, so prefer
     set_campaign_state for explicit activation.
     """
@@ -246,10 +267,12 @@ async def update_campaign(
     body, body_err = _build_campaign_body(
         name=name,
         budget_usd=budget_usd,
+        daily_budget_usd=daily_budget_usd,
         status=status,
         description=description,
         start_time=start_time,
         end_time=end_time,
+        clear_end_time=clear_end_time,
         conversion_event_setting_ids=conversion_event_setting_ids,
         locations=locations,
         confirm_budget=confirm_budget,

@@ -133,7 +133,7 @@ export function buildAdGroupBody(input: {
     return [null, badRequest("billing_event and max_bid_usd are required.")];
   }
   if (input.context_hints !== undefined) {
-    const [hints, hintsError] = coerceStringList(input.context_hints, "context_hints");
+    const [hints, hintsError] = coerceStringList(input.context_hints, "context_hints", "\n"); // hints are sentences: never split on commas
     if (hintsError) return [null, hintsError];
     body.context_hints = hints;
   }
@@ -254,7 +254,7 @@ export const adGroupTools: AdsToolDefinition[] = [
       billing_event: z.enum(["impression", "click"]),
       max_bid_usd: z.number(),
       status: z.enum(["paused"]).default("paused"),
-      context_hints: z.any().optional(),
+      context_hints: z.any().optional().describe("A list of hint sentences. A single string is one hint (split on new lines only, never commas)."),
       product_set: z.any().optional(),
       idempotency_key: z.string().optional(),
     },
@@ -272,7 +272,7 @@ export const adGroupTools: AdsToolDefinition[] = [
       billing_event: z.enum(["impression", "click"]).optional(),
       max_bid_usd: z.number().optional(),
       status: z.enum(["paused", "archived"]).optional(),
-      context_hints: z.any().optional(),
+      context_hints: z.any().optional().describe("A list of hint sentences. A single string is one hint (split on new lines only, never commas)."),
       product_set: z.any().optional(),
     },
     argNames: ["ad_group_id", "name", "billing_event", "max_bid_usd", "status", "context_hints", "product_set"],
