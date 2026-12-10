@@ -140,3 +140,17 @@ test("http: token in URL path authenticates, tools take account and use the righ
     await handle.close();
   }
 });
+
+test("an exact alias wins over another account's ad account name", () => {
+  process.env.OPENAI_ADS_ACCOUNTS = JSON.stringify({
+    richmond_ford: { api_key: "key_a", label: "Richmond Ford" },
+    richmond_ford_lincoln: { api_key: "key_b", label: "Richmond Ford Lincoln" },
+  });
+  setAccountMetadata("richmond_ford", { id: "acct_a", name: "Richmond Ford Auto Group" });
+  setAccountMetadata("richmond_ford_lincoln", { id: "acct_b", name: "Richmond Ford" });
+  assert.equal(resolveAccount("richmond_ford").account?.alias, "richmond_ford");
+  assert.equal(resolveAccount("richmond_ford_lincoln").account?.alias, "richmond_ford_lincoln");
+  assert.equal(resolveAccount("Richmond Ford Lincoln").account?.alias, "richmond_ford_lincoln");
+  assert.equal(resolveAccount("acct_b").account?.alias, "richmond_ford_lincoln");
+  assert.equal(resolveAccount("Richmond Ford Auto Group").account?.alias, "richmond_ford");
+});

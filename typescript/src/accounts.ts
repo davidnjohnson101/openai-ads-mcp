@@ -141,6 +141,16 @@ export function resolveAccount(requested: unknown, options: { hasRequestKey?: bo
     };
   });
 
+  // Exact matches are tiered so an alias always wins over another account's
+  // label or ad account name (e.g. alias "richmond_ford" vs an account whose
+  // OpenAI name is "Richmond Ford").
+  const byId = candidates.filter((c) => c.id && c.id === raw);
+  if (byId.length === 1) return { ok: true, account: byId[0].account };
+  const byAlias = candidates.filter((c) => normaliseAlias(c.account.alias) === wanted);
+  if (byAlias.length === 1) return { ok: true, account: byAlias[0].account };
+  const byLabel = candidates.filter((c) => c.account.label && normaliseAlias(c.account.label) === wanted);
+  if (byLabel.length === 1) return { ok: true, account: byLabel[0].account };
+
   const exact = candidates.filter((c) => c.keys.includes(wanted) || (c.id && c.id === raw));
   if (exact.length === 1) return { ok: true, account: exact[0].account };
 
